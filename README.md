@@ -29,6 +29,7 @@ Enter a Draftout username to load the player’s competitive match history and c
 - Python 3
 - Node.js and npm
 - A Supabase PostgreSQL database with a `public.goals` table containing `goal_id` and `category` columns, with data from backend/data
+- On Ubuntu, install the venv package for your Python version if needed (for example, `sudo apt install python3.14-venv`).
 
 ### 1. Clone the repository
 

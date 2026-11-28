@@ -84,8 +84,6 @@ The app displays Snakezy’s competitive match history and category statistics f
 
 ## Roadmap
 
-## Roadmap
-
 - [x] Set up the React, Flask, and PostgreSQL structure
 - [x] Research ways to access Draftout data
 - [x] Design the PostgreSQL database structure

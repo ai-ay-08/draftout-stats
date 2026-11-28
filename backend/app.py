@@ -1,5 +1,3 @@
-# TODO: Add error handling for both endpoints 
-
 import json
 import os
 import random
@@ -212,6 +210,25 @@ def fetch_match(username, match_id):
     return match 
 
 
+# get_request_data gets JSON and handles errors
+
+def get_request_data(*required_fields):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, (jsonify({"error": "Request body must be a JSON object."}), 400)
+
+    for field in required_fields:
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            return None, (
+                jsonify({"error": f"A nonempty {field} is required."}),
+                400,
+            )
+        data[field] = value.strip()
+
+    return data, None
+
+
 """API ENDPOINTS"""
 
 # Handle the POST request to this API endpoint
@@ -219,10 +236,19 @@ def fetch_match(username, match_id):
 
 @app.post("/api/matches")
 def get_matches():
-    data = request.json or {}
-    username = data.get("username", "").strip()
+    data, error = get_request_data("username")
+    if error:
+        return error
 
-    return jsonify({"matches": fetch_matches(username)})
+    username = data["username"]
+
+    try:
+        matches = fetch_matches(username)
+    except Exception:
+        app.logger.exception("Failed to fetch matches")
+        return jsonify({"error": "Could not retrieve matches."}), 500
+
+    return jsonify({"matches": matches})
 
 
 # Handle the POST request to this API endpoint
@@ -231,47 +257,56 @@ def get_matches():
 
 @app.post("/api/match-details")
 def get_match_details():
-    data = request.json or {}
-    username = data.get("username", "").strip()
+    data, error = get_request_data("username")
+    if error:
+        return error
+
+    username = data["username"]
+
+    # match_id does not need to be validated. It is obtained and passed directly from UI flow.
     match_id = data.get("matchId")
 
-    match = fetch_match(username, match_id)
+    try:
+        match = fetch_match(username, match_id)
 
-    # Get the player names from the JSON
-    player_names = {
-        player.get("uuid"): player.get("username", player.get("uuid"))
-        for player in match.get("participants", [])
-    }
+        # Get the player names from the JSON
+        player_names = {
+            player.get("uuid"): player.get("username", player.get("uuid"))
+            for player in match.get("participants", [])
+        }
 
-    # Sort the completed goals
-    events = [
-        goal for goal in match.get("finalBoard", [])
-        if goal.get("completedAtMs") is not None
-        and goal.get("completedByUuid")
-    ]
-    events.sort(key=lambda goal: goal["completedAtMs"])
+        # Sort the completed goals
+        events = [
+            goal for goal in match.get("finalBoard", [])
+            if goal.get("completedAtMs") is not None
+            and goal.get("completedByUuid")
+        ]
+        events.sort(key=lambda goal: goal["completedAtMs"])
 
-    # Keep a running list of the score (this will be displayed in the frontend)
-    running_scores = {}
-    goal_history = []
+        # Keep a running list of the score (this will be displayed in the frontend)
+        running_scores = {}
+        goal_history = []
 
-    for goal in events:
-        player_uuid = goal["completedByUuid"]
-        running_scores[player_uuid] = running_scores.get(player_uuid, 0) + 1
+        for goal in events:
+            player_uuid = goal["completedByUuid"]
+            running_scores[player_uuid] = running_scores.get(player_uuid, 0) + 1
 
-        time_ms = goal["completedAtMs"]
-        total_seconds = time_ms // 1000
-        minutes, seconds = divmod(total_seconds, 60)
+            time_ms = goal["completedAtMs"]
+            total_seconds = time_ms // 1000
+            minutes, seconds = divmod(total_seconds, 60)
 
-        goal_history.append({
-            "player": player_names.get(player_uuid, player_uuid),
-            "goal": goal.get("id", "Unknown goal"),
-            "time": f"{minutes}:{seconds:02d}",
-            "score": " - ".join(
-                str(running_scores.get(player.get("uuid"), 0))
-                for player in match.get("participants", [])
-            ),
-        })
+            goal_history.append({
+                "player": player_names.get(player_uuid, player_uuid),
+                "goal": goal.get("id", "Unknown goal"),
+                "time": f"{minutes}:{seconds:02d}",
+                "score": " - ".join(
+                    str(running_scores.get(player.get("uuid"), 0))
+                    for player in match.get("participants", [])
+                ),
+            })
+    except Exception:
+        app.logger.exception("Failed to fetch match details")
+        return jsonify({"error": "Could not retrieve match details."}), 500
 
     return jsonify({"goalHistory": goal_history})
 
@@ -282,12 +317,26 @@ def get_match_details():
 
 @app.post("/api/category-sample")
 def category_sample():
-    data = request.json or {}
-    username = data.get("username", "").strip()
+    data, error = get_request_data("username")
+    if error:
+        return error
+
+    username = data["username"]
 
     # Fetch a sample of 30 matches
-    categories_by_goal = get_goal_categories()
-    all_matches = fetch_matches(username)
+
+    try:
+        categories_by_goal = get_goal_categories()
+    except Exception:
+        app.logger.exception("Failed to load goal categories")
+        return jsonify({"error": "Could not load goal categories."}), 500
+
+    try:
+        all_matches = fetch_matches(username)
+    except Exception:
+        app.logger.exception("Failed to fetch matches")
+        return jsonify({"error": "Could not retrieve matches."}), 500
+
     sample = random.sample(all_matches, min(30, len(all_matches)))
 
     goals_seen = Counter()
@@ -298,7 +347,12 @@ def category_sample():
     for match_summary in sample:
         match_id = match_summary.get("matchId")
 
-        match = fetch_match(username, match_id)
+        try:
+            match = fetch_match(username, match_id)
+        except Exception:
+            app.logger.exception("Failed to fetch match details")
+            return jsonify({"error": "Could not retrieve match details."}), 500
+        
         participants = match.get("participants") or []
 
         player_uuids = {

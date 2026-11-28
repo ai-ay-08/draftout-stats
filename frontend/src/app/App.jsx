@@ -14,6 +14,11 @@ export default function App() {
     const [goalHistory, setGoalHistory] = useState([])
     const [stats, setStats] = useState(null)
 
+    // Currently, a new username cannot be submitted until the stats load (takes 15 seconds-ish).
+    // Later, I can change this so that new usernames can be submitted even while old stats load,
+    // and I can just ignore the stale request.
+    const [isLoading, setIsLoading] = useState(false)
+
     // Of course, there are different types of errors. For simplicity (this is the MVP), 
     // I will have a single type of error. This may cause some bugs, which can be ironed out
     // later.
@@ -28,6 +33,7 @@ export default function App() {
         setGoalHistory([])
         setStats(null)
         setError('')
+        setIsLoading(true)
 
         // Start both the matches request and stats request together.
         try {
@@ -68,6 +74,8 @@ export default function App() {
             await Promise.all([matchesRequest, statsRequest])
         } catch {
             setError('Could not connect to the server.')
+        } finally {
+            setIsLoading(false)
         }
     }
 
@@ -119,7 +127,9 @@ export default function App() {
                     value={username}
                     onChange={(event) => setUsername(event.target.value)}
                 /> 
-                <button type="submit">Submit</button>
+                <button type="submit" disabled={isLoading}>
+                    {isLoading ? 'Loading Stats...' : 'Submit'}
+                </button>
             </form>
 
             {error && <p role="alert">{error}</p>}

@@ -103,4 +103,4 @@ The app displays Snakezy’s competitive match history and category statistics f
 
 ## Demo
 
-[Watch the video walkthrough](<add-video-link>)
+[Watch the video walkthrough](<https://drive.google.com/file/d/1AlcfsjtTpqrm0YX2IpmXJUYCEw0e4_dd/view?usp=sharing>)
